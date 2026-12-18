@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enson Daily Dinner Wheel</title>
+<meta name="description" content="The Enson Daily Dinner Wheel. Spin to pick where to eat tonight, with a history of every pick.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #cdeeff;
+    --panel: #ffffff;
+    --soft: #e9f6ff;
+    --ink: #1f2147;
+    --muted: #4b4f86;
+    --pink: #ff5c8a;
+    --orange: #ff9f1c;
+    --yellow: #ffd23f;
+    --green: #46d37f;
+    --blue: #4cc3ff;
+    --purple: #b794f6;
+    --font: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  main {
+    max-width: 1020px;
+    margin: 0 auto;
+    padding: 28px 20px 56px;
+    display: grid;
+    gap: 32px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: clamp(2.2rem, 7vw, 3.6rem);
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  header p { margin: 10px 0 0; color: var(--muted); font-size: 1.05rem; }
+
+  .stage { display: grid; gap: 22px; justify-items: center; align-content: start; }
+  .wheel-wrap { position: relative; width: min(100%, 560px); }
+  canvas { display: block; width: 100%; aspect-ratio: 1; cursor: pointer; }
+  .pointer {
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    width: 44px;
+    transform: translateX(-50%);
+    filter: drop-shadow(0 3px 0 rgba(31, 33, 71, .35));
+    pointer-events: none;
+  }
+
+  .result { text-align: center; min-height: 5.2rem; width: 100%; }
+  .result-name {
+    margin: 0;
+    font-size: clamp(2rem, 7vw, 3rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  .result-name.idle { color: var(--muted); font-weight: 700; font-size: clamp(1.4rem, 4.5vw, 1.8rem); }
+  .result-note { margin: 8px 0 0; font-weight: 700; }
+
+  .share-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .share-row[hidden] { display: none; }
+  .mini {
+    font: inherit;
+    font-weight: 700;
+    font-size: 1rem;
+    padding: 8px 20px;
+    border-radius: 999px;
+    border: 3px solid var(--ink);
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .mini.primary { background: var(--pink); }
+  .mini[hidden] { display: none; }
+  .mini:hover { background: var(--yellow); }
+  .mini:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+  .spin-btn {
+    font: inherit;
+    font-weight: 800;
+    font-size: 1.3rem;
+    padding: 14px 44px;
+    border-radius: 999px;
+    border: 3px solid var(--ink);
+    background: var(--yellow);
+    color: var(--ink);
+    cursor: pointer;
+    box-shadow: 0 5px 0 var(--ink);
+    transition: transform .08s, box-shadow .08s;
+  }
+  .spin-btn:hover:not(:disabled) { transform: translateY(1px); box-shadow: 0 4px 0 var(--ink); }
+  .spin-btn:active:not(:disabled) { transform: translateY(5px); box-shadow: 0 0 0 var(--ink); }
+  .spin-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  .panel {
+    background: var(--panel);
+    border: 3px solid var(--ink);
+    border-radius: 18px;
+    box-shadow: 0 6px 0 var(--ink);
+    padding: 20px;
+    display: grid;
+    gap: 22px;
+    align-content: start;
+  }
+
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+  .switch-row strong { display: block; font-size: 1.1rem; }
+  .switch-row span { color: var(--muted); font-size: .95rem; }
+  .switch-row input { position: absolute; opacity: 0; pointer-events: none; }
+  .track {
+    flex: none;
+    width: 58px;
+    height: 32px;
+    border-radius: 999px;
+    background: var(--soft);
+    border: 3px solid var(--ink);
+    position: relative;
+    transition: background .15s;
+  }
+  .track::after {
+    content: "";
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: var(--ink);
+    transition: transform .15s;
+  }
+  .switch-row input:checked + .track { background: var(--green); }
+  .switch-row input:checked + .track::after { transform: translateX(26px); }
+  .switch-row input:focus-visible + .track { outline: 3px solid var(--pink); outline-offset: 3px; }
+
+  .list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 4px; }
+  .list-head h2 { margin: 0; font-size: 1.15rem; }
+  .list-head span { color: var(--muted); font-size: .95rem; }
+  .hint { margin: 0 0 12px; color: var(--muted); font-size: .95rem; }
+
+  .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font: inherit;
+    font-size: .95rem;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 2px solid var(--ink);
+    background: var(--yellow);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .chip[aria-pressed="false"] {
+    background: #fff;
+    color: var(--muted);
+    border-color: #b9c0e6;
+    text-decoration: line-through;
+    font-weight: 400;
+  }
+  .chip:disabled {
+    background: #fff;
+    color: var(--muted);
+    border-style: dashed;
+    border-color: #b9c0e6;
+    text-decoration: none;
+    font-weight: 400;
+    cursor: not-allowed;
+  }
+  .chip:focus-visible, .spin-btn:focus-visible { outline: 3px solid var(--pink); outline-offset: 3px; }
+
+  .reset {
+    font: inherit;
+    justify-self: start;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #b3124d;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .popup {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(31, 33, 71, .65);
+    z-index: 10;
+  }
+  .popup[hidden] { display: none; }
+  .popup-card {
+    background: var(--yellow);
+    color: var(--ink);
+    border: 4px solid var(--ink);
+    border-radius: 26px;
+    box-shadow: 0 8px 0 var(--ink);
+    padding: 34px 26px 28px;
+    text-align: center;
+    width: 100%;
+    max-width: 460px;
+    animation: pop .5s cubic-bezier(.2, 1.4, .4, 1) both;
+  }
+  @keyframes pop {
+    from { transform: scale(.35) rotate(-5deg); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  .popup-name {
+    margin: 0 0 8px;
+    font-size: clamp(2.4rem, 11vw, 4rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  .popup-note { margin: 0 0 4px; font-weight: 700; }
+  .popup-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .popup-actions.first { margin-top: 22px; }
+  .popup .spin-btn {
+    font-size: 1.05rem;
+    padding: 11px 26px;
+    background: var(--ink);
+    color: #fff;
+    box-shadow: 0 4px 0 rgba(31, 33, 71, .35);
+  }
+  .popup .spin-btn:focus-visible, .popup .mini:focus-visible { outline-color: var(--ink); }
+  .popup .mini.primary { background: var(--pink); }
+  .popup .mini:hover { background: #fff; }
+
+  .manual { margin-top: 16px; text-align: left; }
+  .manual[hidden] { display: none; }
+  .manual p { margin: 0 0 6px; font-weight: 700; font-size: .95rem; }
+  .manual-img img {
+    display: block;
+    max-width: 100%;
+    max-height: 260px;
+    margin: 0 auto;
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    -webkit-touch-callout: default;
+    user-select: auto;
+  }
+  .manual textarea {
+    resize: vertical;
+    width: 100%;
+    font: inherit;
+    font-size: .95rem;
+    padding: 9px 12px;
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--ink);
+  }
+  .manual textarea:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+
+  .history-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 12px; }
+  .history-head h2 { margin: 0; font-size: 1.15rem; }
+  .history-head span { color: var(--muted); font-size: .95rem; }
+  .history h3 { margin: 0 0 8px; font-size: 1rem; }
+  .history-empty { margin: 0; color: var(--muted); }
+  .tally { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 8px; }
+  .tally li { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: .95rem; }
+  .tally .bar { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--soft); }
+  .tally .bar i { display: block; height: 100%; border-radius: 4px; background: var(--pink); }
+  .log {
+    list-style: none;
+    margin: 0 0 14px;
+    padding: 0;
+    max-height: 240px;
+    overflow-y: auto;
+    border-top: 2px solid var(--soft);
+  }
+  .log li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 2px solid var(--soft);
+    font-size: .95rem;
+  }
+  .log time { color: var(--muted); white-space: nowrap; }
+
+  @media (min-width: 880px) {
+    main { grid-template-columns: minmax(0, 560px) minmax(0, 1fr); column-gap: 48px; }
+    header { grid-column: 1 / -1; }
+    .panel { margin-top: 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Enson Daily Dinner Wheel</h1>
+    <p>What's for dinner? Spin the wheel. Whatever it lands on, you're going.</p>
+  </header>
+
+  <section class="stage" aria-label="Wheel">
+    <div class="wheel-wrap">
+      <svg class="pointer" viewBox="0 0 44 52" aria-hidden="true">
+        <path d="M22 50 L3 8 Q2 3 8 3 L36 3 Q42 3 41 8 Z" fill="#ff5c8a" stroke="#1f2147" stroke-width="4" stroke-linejoin="round"/>
+      </svg>
+      <canvas id="wheel" role="img" aria-label="Food choice wheel"></canvas>
+    </div>
+    <div class="result" aria-live="polite">
+      <p id="resultName" class="result-name idle">Ready when you are</p>
+      <p id="resultNote" class="result-note"></p>
+      <div id="shareRow" class="share-row" hidden>
+        <button id="copyBtn" class="mini primary" type="button">Copy</button>
+        <button id="shareBtn" class="mini" type="button" hidden>Share</button>
+      </div>
+    </div>
+    <button id="spinBtn" class="spin-btn" type="button">Spin</button>
+  </section>
+
+  <aside class="panel" aria-label="Wheel settings">
+    <label class="switch-row">
+      <div>
+        <strong>Kids are coming</strong>
+        <span>Places the whole family goes.</span>
+      </div>
+      <input id="kidsToggle" type="checkbox" role="switch">
+      <span class="track" aria-hidden="true"></span>
+    </label>
+
+    <label class="switch-row">
+      <div>
+        <strong>Kids eat at home</strong>
+        <span>Places just for the adults.</span>
+      </div>
+      <input id="homeToggle" type="checkbox" role="switch">
+      <span class="track" aria-hidden="true"></span>
+    </label>
+
+    <div>
+      <div class="list-head">
+        <h2>On the wheel</h2>
+        <span id="count"></span>
+      </div>
+      <p class="hint">Tap a place to take it off or put it back.</p>
+      <ul id="chips" class="chips"></ul>
+    </div>
+
+    <button id="resetBtn" class="reset" type="button">Put everything back</button>
+
+    <div class="history">
+      <div class="history-head">
+        <h2>History</h2>
+        <span id="histCount"></span>
+      </div>
+      <p id="histEmpty" class="history-empty">Nothing yet. Every spin gets logged here.</p>
+      <div id="histBody" hidden>
+        <h3>Times picked</h3>
+        <ul id="tally" class="tally"></ul>
+        <h3>Recent spins</h3>
+        <ul id="log" class="log"></ul>
+      </div>
+      <button id="clearBtn" class="reset" type="button" hidden>Clear history</button>
+    </div>
+  </aside>
+</main>
+
+<div id="popup" class="popup" hidden>
+  <div class="popup-card" role="dialog" aria-modal="true" aria-labelledby="popupName">
+    <p id="popupName" class="popup-name"></p>
+    <p id="popupNote" class="popup-note"></p>
+    <div class="popup-actions first">
+      <button id="popupCopy" class="mini primary" type="button">Copy</button>
+      <button id="popupShare" class="mini" type="button" hidden>Share</button>
+    </div>
+    <div class="popup-actions">
+      <button id="popupAgain" class="spin-btn" type="button">Spin again</button>
+      <button id="popupClose" class="mini" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Edit this list to change the wheel. kidsHome: true means kids eat at home for this place.
+  var PLACES = [
+    { name: "McDonalds" },
+    { name: "DQ" },
+    { name: "Paradiso" },
+    { name: "Popolinos" },
+    { name: "Dominos" },
+    { name: "Papa Johns" },
+    { name: "Taco Bell" },
+    { name: "China Garden" },
+    { name: "Dave's Hot Chicken" },
+    { name: "Chik-Fil-A" },
+    { name: "Wendys" },
+    { name: "Red Pepper" },
+    { name: "Marcos" },
+    { name: "Jimmy Johns", kidsHome: true },
+    { name: "Happy Joe's" },
+    { name: "Pizza Ranch" },
+    { name: "Noodles and Co" },
+    { name: "House of Poonja", kidsHome: true },
+    { name: "China Latino", kidsHome: true },
+    { name: "Parrots Cay", kidsHome: true }
+  ];
+
+  var COLORS = [
+    { f: "#ff5c8a", t: "#1f2147" },
+    { f: "#ff9f1c", t: "#1f2147" },
+    { f: "#ffd23f", t: "#1f2147" },
+    { f: "#46d37f", t: "#1f2147" },
+    { f: "#4cc3ff", t: "#1f2147" },
+    { f: "#b794f6", t: "#1f2147" }
+  ];
+
+  var FONT = '"Bricolage Grotesque", system-ui, sans-serif';
+  var KEY = "dinner-wheel-v1";
+  var TAU = Math.PI * 2;
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var canvas = document.getElementById("wheel");
+  var ctx = canvas.getContext("2d");
+  var spinBtn = document.getElementById("spinBtn");
+  var kidsToggle = document.getElementById("kidsToggle");
+  var homeToggle = document.getElementById("homeToggle");
+  var chipsEl = document.getElementById("chips");
+  var countEl = document.getElementById("count");
+  var resetBtn = document.getElementById("resetBtn");
+  var resultName = document.getElementById("resultName");
+  var resultNote = document.getElementById("resultNote");
+  var popup = document.getElementById("popup");
+  var popupName = document.getElementById("popupName");
+  var popupNote = document.getElementById("popupNote");
+  var popupAgain = document.getElementById("popupAgain");
+  var popupClose = document.getElementById("popupClose");
+  var popupShare = document.getElementById("popupShare");
+  var popupCopy = document.getElementById("popupCopy");
+  var shareRow = document.getElementById("shareRow");
+  var shareBtn = document.getElementById("shareBtn");
+  var copyBtn = document.getElementById("copyBtn");
+  var currentPick = "";
+  var pickTime = 0;
+  var imagePromise = null;
+  var imageEl = null;
+  var histCount = document.getElementById("histCount");
+  var histEmpty = document.getElementById("histEmpty");
+  var histBody = document.getElementById("histBody");
+  var tallyEl = document.getElementById("tally");
+  var logEl = document.getElementById("log");
+  var clearBtn = document.getElementById("clearBtn");
+
+  var state = { family: true, home: false, off: [] };
+  var rot = -Math.PI / 2 * 0; // current wheel rotation in radians
+  var spinning = false;
+  var dpr = window.devicePixelRatio || 1;
+
+  function load() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY));
+      if (saved && Array.isArray(saved.off)) {
+        if (typeof saved.family === "boolean" && typeof saved.home === "boolean") state = saved;
+        else if (typeof saved.kids === "boolean") state = { family: true, home: !saved.kids, off: saved.off };
+      }
+    } catch (e) { /* storage unavailable, use defaults */ }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+  }
+
+  function isActive(p) {
+    return state.off.indexOf(p.name) === -1 && (p.kidsHome ? state.home : state.family);
+  }
+  function active() { return PLACES.filter(isActive); }
+  function mod(a, b) { return ((a % b) + b) % b; }
+
+  function fit() {
+    var s = canvas.clientWidth;
+    if (!s) return;
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(s * dpr);
+    canvas.height = canvas.width;
+    draw();
+  }
+
+  function draw() {
+    var s = canvas.width / dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, s, s);
+
+    var cx = s / 2, cy = s / 2, R = s / 2 - 4;
+    var r = R - s * 0.03;
+    var hubR = s * 0.085;
+
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fillStyle = "#ffffff"; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r + 3, 0, TAU); ctx.fillStyle = "#1f2147"; ctx.fill();
+
+    var list = active(), n = list.length;
+
+    if (n === 0) {
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fillStyle = "#e9f6ff"; ctx.fill();
+      ctx.fillStyle = "#1f2147"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "700 " + Math.round(s * 0.04) + "px " + FONT;
+      ctx.fillText("Nothing on the wheel", cx, cy - s * 0.18);
+      drawHub(cx, cy, hubR, s);
+      return;
+    }
+
+    var step = TAU / n;
+    for (var i = 0; i < n; i++) {
+      var ci = i % COLORS.length;
+      if (i === n - 1 && n > 1 && ci === 0) ci = 2;
+      var c = COLORS[ci];
+      var a0 = rot + i * step, a1 = a0 + step;
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = c.f;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#1f2147";
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a0 + step / 2);
+      ctx.fillStyle = c.t;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      var cap = n < 8 ? 26 : 17;
+      var fs = Math.max(10, Math.min(cap, r * step * 0.4));
+      var avail = r - hubR - s * 0.06;
+      var name = list[i].name;
+      ctx.font = "700 " + fs + "px " + FONT;
+      while (ctx.measureText(name).width > avail && fs > 9) {
+        fs -= 0.5;
+        ctx.font = "700 " + fs + "px " + FONT;
+      }
+      ctx.fillText(name, r - s * 0.035, 0);
+      ctx.restore();
+    }
+    drawHub(cx, cy, hubR, s);
+  }
+
+  function drawHub(cx, cy, hubR, s) {
+    ctx.beginPath(); ctx.arc(cx, cy, hubR, 0, TAU);
+    ctx.fillStyle = "#1f2147"; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = "#ffd23f"; ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "800 " + Math.round(s * 0.034) + "px " + FONT;
+    ctx.fillText("Spin", cx, cy + 1);
+  }
+
+  function setResult(name, note, idle) {
+    resultName.textContent = name;
+    resultName.className = "result-name" + (idle ? " idle" : "");
+    resultNote.textContent = note || "";
+    shareRow.hidden = idle || !currentPick;
+  }
+
+  function renderList() {
+    chipsEl.innerHTML = "";
+    PLACES.forEach(function (p) {
+      var li = document.createElement("li");
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      var blocked = p.kidsHome ? !state.home : !state.family;
+      if (blocked) {
+        b.disabled = true;
+        b.textContent = p.name + (p.kidsHome ? " (kids eat at home)" : "");
+      } else {
+        b.textContent = p.name;
+        b.setAttribute("aria-pressed", state.off.indexOf(p.name) === -1 ? "true" : "false");
+        b.addEventListener("click", function () { toggle(p.name); });
+      }
+      li.appendChild(b);
+      chipsEl.appendChild(li);
+    });
+    var n = active().length;
+    countEl.textContent = n + " of " + PLACES.length;
+    spinBtn.disabled = n < 2 || spinning;
+    if (n < 2 && !spinning) {
+      setResult(n === 0 ? "The wheel is empty" : "Only one place left", "Put at least two places back on the wheel.", true);
+    }
+  }
+
+  function toggle(name) {
+    if (spinning) return;
+    var i = state.off.indexOf(name);
+    if (i === -1) state.off.push(name); else state.off.splice(i, 1);
+    save();
+    afterChange();
+  }
+
+  function afterChange() {
+    if (active().length >= 2) setResult("Ready when you are", "", true);
+    renderList();
+    draw();
+  }
+
+  function spin() {
+    if (spinning) return;
+    var list = active(), n = list.length;
+    if (n < 2) return;
+
+    spinning = true;
+    spinBtn.disabled = true;
+    resetBtn.disabled = true;
+    kidsToggle.disabled = true;
+    homeToggle.disabled = true;
+    currentPick = "";
+    imagePromise = null;
+    Array.prototype.forEach.call(document.querySelectorAll(".manual"), function (m) { m.hidden = true; });
+    setResult("Spinning...", "", true);
+
+    var step = TAU / n;
+    var t = Math.floor(Math.random() * n);
+    var jitter = (Math.random() - 0.5) * 0.7;
+    // pointer sits at the top (-90 degrees), so aim the middle of slice t there
+    var target = -Math.PI / 2 - (t + 0.5 + jitter) * step;
+    var turns = reduceMotion ? 1 : 5 + Math.floor(Math.random() * 3);
+    var delta = mod(target - rot, TAU) + turns * TAU;
+    var dur = reduceMotion ? 900 : 4600 + Math.random() * 900;
+    var rot0 = rot, start = performance.now();
+
+    function frame(now) {
+      var p = Math.min(1, (now - start) / dur);
+      var e = 1 - Math.pow(1 - p, 4);
+      rot = rot0 + delta * e;
+      draw();
+      if (p < 1) { requestAnimationFrame(frame); return; }
+      rot = mod(rot, TAU);
+      spinning = false;
+      kidsToggle.disabled = false;
+      homeToggle.disabled = false;
+      resetBtn.disabled = false;
+      spinBtn.textContent = "Spin again";
+      var w = list[t];
+      currentPick = w.name;
+      var note = w.kidsHome ? "Kids eat at home for this one." : "";
+      setResult(w.name, note, false);
+      renderList();
+      draw();
+      pickTime = Date.now();
+      addSpin(w.name, pickTime);
+      imagePromise = null;
+      getImage().catch(function () {});
+      showPopup(w.name, note);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  canvas.addEventListener("click", function (ev) {
+    var rect = canvas.getBoundingClientRect();
+    var x = ev.clientX - rect.left - rect.width / 2;
+    var y = ev.clientY - rect.top - rect.height / 2;
+    if (Math.sqrt(x * x + y * y) < rect.width * 0.085) spin();
+  });
+  spinBtn.addEventListener("click", spin);
+
+  kidsToggle.addEventListener("change", function () {
+    state.family = kidsToggle.checked;
+    save();
+    afterChange();
+  });
+  homeToggle.addEventListener("change", function () {
+    state.home = homeToggle.checked;
+    save();
+    afterChange();
+  });
+
+  resetBtn.addEventListener("click", function () {
+    state.off = [];
+    save();
+    afterChange();
+  });
+
+  // ----- Share image -----
+  function tallyRows() {
+    var counts = {};
+    spins.forEach(function (sp) { counts[sp.name] = (counts[sp.name] || 0) + 1; });
+    var rows = Object.keys(counts).map(function (k) { return { name: k, n: counts[k] }; });
+    rows.sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); });
+    return rows;
+  }
+  function pickedAt() {
+    return new Date(pickTime || Date.now()).toLocaleString([], { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  function roundRectPath(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  // Draws the result card. Called once with H = 0 to measure, then again to paint. Returns the height.
+  function renderShare(c, W, H) {
+    var INK = "#1f2147", MUTED = "#4b4f86", SOFT = "#e9f6ff", PINK = "#ff5c8a", YELLOW = "#ffd23f";
+    var L = 96, R = W - 96, CW = R - L;
+
+    c.fillStyle = "#cdeeff";
+    c.fillRect(0, 0, W, H || 1);
+    roundRectPath(c, 36, 36, W - 72, (H || 1) - 72, 40);
+    c.fillStyle = "#ffffff"; c.fill();
+    c.lineWidth = 6; c.strokeStyle = INK; c.stroke();
+
+    var y = 92;
+    c.textAlign = "left"; c.textBaseline = "alphabetic";
+    c.fillStyle = INK;
+    c.font = "800 44px " + FONT;
+    c.fillText("Enson Daily Dinner Wheel", L, y + 40);
+    y += 68;
+
+    var bh = 210;
+    roundRectPath(c, L, y, CW, bh, 30);
+    c.fillStyle = YELLOW; c.fill();
+    c.lineWidth = 6; c.strokeStyle = INK; c.stroke();
+    var fs = 120;
+    c.font = "800 " + fs + "px " + FONT;
+    while (c.measureText(currentPick).width > CW - 60 && fs > 16) {
+      fs -= 4;
+      c.font = "800 " + fs + "px " + FONT;
+    }
+    c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(currentPick, W / 2, y + bh / 2 + 4);
+    c.textAlign = "left"; c.textBaseline = "alphabetic";
+    y += bh + 44;
+
+    c.font = "400 28px " + FONT;
+    c.fillStyle = MUTED;
+    c.fillText(pickedAt(), L, y);
+    y += 36;
+
+    var rows = tallyRows().slice(0, 8);
+
+    if (rows.length) {
+      y += 34;
+      c.font = "800 36px " + FONT; c.fillStyle = INK;
+      c.fillText("Times picked", L, y);
+      y += 18;
+      var max = rows[0].n;
+      rows.forEach(function (r) {
+        y += 42;
+        c.font = "700 30px " + FONT; c.fillStyle = INK;
+        c.textAlign = "left"; c.fillText(r.name, L, y);
+        c.textAlign = "right"; c.fillText(String(r.n), R, y);
+        c.textAlign = "left";
+        roundRectPath(c, L, y + 12, CW, 12, 6); c.fillStyle = SOFT; c.fill();
+        roundRectPath(c, L, y + 12, Math.max(12, CW * r.n / max), 12, 6); c.fillStyle = PINK; c.fill();
+        y += 24;
+      });
+    }
+
+    var recent = spins.slice(-10).reverse();
+    if (recent.length) {
+      y += 50;
+      c.font = "800 36px " + FONT; c.fillStyle = INK;
+      c.fillText("Recent spins", L, y);
+      y += 6;
+      recent.forEach(function (sp) {
+        y += 46;
+        c.font = "700 28px " + FONT; c.fillStyle = INK;
+        c.textAlign = "left"; c.fillText(sp.name, L, y);
+        c.font = "400 26px " + FONT; c.fillStyle = MUTED;
+        c.textAlign = "right";
+        c.fillText(new Date(sp.t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }), R, y);
+        c.textAlign = "left";
+        c.fillStyle = SOFT; c.fillRect(L, y + 14, CW, 3);
+      });
+    }
+
+    if (/^https?:$/.test(location.protocol)) {
+      y += 62;
+      c.font = "400 26px " + FONT; c.fillStyle = MUTED; c.textAlign = "center";
+      c.fillText(location.href.replace(/^https?:\/\//, "").replace(/\/$/, ""), W / 2, y);
+      c.textAlign = "left";
+    }
+    return y + 100;
+  }
+  // ----- end share image -----
+
+  function makeImageBlob() {
+    var fontsReady = (document.fonts && document.fonts.load)
+      ? Promise.race([
+          document.fonts.load('800 40px "Bricolage Grotesque"'),
+          new Promise(function (r) { setTimeout(r, 1500); })
+        ]).catch(function () {})
+      : Promise.resolve();
+    return fontsReady.then(function () {
+      var W = 1080;
+      var probe = document.createElement("canvas").getContext("2d");
+      var measure = new Proxy({}, {
+        get: function (t, k) { return k === "measureText" ? probe.measureText.bind(probe) : function () {}; },
+        set: function (t, k, v) { probe[k] = v; return true; }
+      });
+      var H = renderShare(measure, W, 0);
+      var cv = document.createElement("canvas");
+      cv.width = W; cv.height = H;
+      renderShare(cv.getContext("2d"), W, H);
+      return new Promise(function (resolve, reject) {
+        cv.toBlob(function (b) {
+          if (!b) { reject(new Error("no image")); return; }
+          try { var im = new Image(); im.src = cv.toDataURL("image/png"); imageEl = im; } catch (e) { imageEl = null; }
+          resolve(b);
+        }, "image/png");
+      });
+    });
+  }
+
+  function getImage() {
+    if (!imagePromise) {
+      imageEl = null;
+      imagePromise = makeImageBlob().catch(function (e) { imagePromise = null; throw e; });
+    }
+    return imagePromise;
+  }
+
+  // ----- Share actions -----
+  function shareText() {
+    var lines = ["Dinner tonight: " + currentPick + " \uD83C\uDF7D\uFE0F", "Picked " + pickedAt()];
+    var rows = tallyRows();
+    if (rows.length) {
+      lines.push("", "Times picked (" + spins.length + (spins.length === 1 ? " spin" : " spins") + "):");
+      rows.forEach(function (r) { lines.push(r.name + ": " + r.n); });
+    }
+    if (/^https?:$/.test(location.protocol)) lines.push("", location.href);
+    return lines.join("\n");
+  }
+
+  function flashBtn(btn, msg) {
+    var label = btn.dataset.label || btn.textContent;
+    btn.dataset.label = label;
+    btn.textContent = msg;
+    clearTimeout(btn._t);
+    btn._t = setTimeout(function () { btn.textContent = label; }, 1800);
+  }
+
+  // Copies text and picture together without the Clipboard API: select them and run the old copy command
+  function legacyCopyBoth(text) {
+    return new Promise(function (resolve) {
+      var im = imageEl;
+      function go() {
+        var host = popup.hidden ? document.body : popup.querySelector(".popup-card");
+        var wrap = document.createElement("div");
+        wrap.contentEditable = "true";
+        wrap.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none;white-space:pre-wrap;";
+        var t = document.createElement("div");
+        t.textContent = text;
+        wrap.appendChild(t);
+        if (im) wrap.appendChild(im.cloneNode(true));
+        host.appendChild(wrap);
+        var range = document.createRange();
+        range.selectNodeContents(wrap);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        var ok = false;
+        try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+        sel.removeAllRanges();
+        host.removeChild(wrap);
+        resolve({ ok: ok, withImage: !!im });
+      }
+      var started = false;
+      function once(useImage) {
+        if (started) return;
+        started = true;
+        clearTimeout(timer);
+        if (!useImage) im = null;
+        go();
+      }
+      var timer = null;
+      if (!im || im.complete) once(true);
+      else {
+        timer = setTimeout(function () { once(false); }, 800);
+        im.onload = function () { once(true); };
+        im.onerror = function () { once(false); };
+      }
+    });
+  }
+
+  // Last resort: show the picture so it can be copied by hand (press and hold, or right-click)
+  function showManualImage(btn) {
+    if (!imageEl) return;
+    var host = btn.closest(".popup-card") || shareRow;
+    var old = host.querySelector(".manual-img");
+    if (old) host.removeChild(old);
+    var box = document.createElement("div");
+    box.className = "manual manual-img";
+    var hint = document.createElement("p");
+    hint.textContent = "To copy the picture, press and hold it (or right-click it), then choose Copy.";
+    var img = document.createElement("img");
+    img.src = imageEl.src;
+    img.alt = "Dinner result card";
+    box.appendChild(hint);
+    box.appendChild(img);
+    host.appendChild(box);
+  }
+
+  function canShareFiles() {
+    try {
+      return !!(navigator.share && navigator.canShare &&
+        navigator.canShare({ files: [new File([""], "a.png", { type: "image/png" })] }));
+    } catch (e) { return false; }
+  }
+
+  function shareImage(btn) {
+    if (!currentPick) return;
+    getImage().then(function (b) {
+      var f = new File([b], "dinner.png", { type: "image/png" });
+      return navigator.share({ files: [f], text: shareText() });
+    }).catch(function (e) {
+      if (!e || e.name !== "AbortError") flashBtn(btn, "Share failed");
+    });
+  }
+
+  // old-school copy: works when the Clipboard API is blocked or unavailable
+  function legacyCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "0";
+    ta.style.left = "0";
+    ta.style.opacity = "0";
+    var host = popup.hidden ? document.body : popup.querySelector(".popup-card");
+    host.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    host.removeChild(ta);
+    return ok;
+  }
+
+  // last resort: show the message in a box, already selected, so it can be copied by hand
+  function showManual(btn) {
+    var host = btn.closest(".popup-card") || shareRow;
+    var box = host.querySelector(".manual-text");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "manual manual-text";
+      var hint = document.createElement("p");
+      hint.textContent = "Copy is blocked here. Select this and copy it:";
+      var input = document.createElement("textarea");
+      input.rows = 8;
+      input.readOnly = true;
+      input.setAttribute("aria-label", "Message to copy");
+      box.appendChild(hint);
+      box.appendChild(input);
+      host.appendChild(box);
+    }
+    var field = box.querySelector("textarea");
+    field.value = shareText();
+    box.hidden = false;
+    field.focus();
+    field.select();
+    field.setSelectionRange(0, field.value.length);
+  }
+
+  // One Copy button: text + picture in a single clipboard entry. Each place you paste takes what it can use.
+  function copyText(btn) {
+    if (!currentPick) return;
+    var text = shareText();
+    var p = getImage();
+    function done(withImage) { flashBtn(btn, withImage ? "Copied!" : "Copied text only"); }
+    function manual() { showManual(btn); showManualImage(btn); }
+    function fallback(err) {
+      if (err && window.console) console.warn("Clipboard API refused the copy:", err);
+      Promise.race([p.then(function () {}, function () {}), new Promise(function (r) { setTimeout(r, 1500); })]).then(function () { return legacyCopyBoth(text); }).catch(function () { return { ok: false }; }).then(function (r) {
+        var textOk = false;
+        if (!r.ok) { try { textOk = legacyCopy(text); } catch (e) { textOk = false; } }
+        if (r.ok) done(r.withImage);
+        else if (textOk) done(false);
+        else if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(function () { done(false); }, manual);
+        } else manual();
+      });
+    }
+    if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem && window.isSecureContext) {
+      try {
+        navigator.clipboard.write([new ClipboardItem({
+          "text/plain": new Blob([text], { type: "text/plain" }),
+          "image/png": p
+        })]).then(function () { done(true); }, fallback);
+      } catch (e) { fallback(e); }
+    } else {
+      fallback();
+    }
+  }
+
+  shareBtn.addEventListener("click", function () { shareImage(shareBtn); });
+  popupShare.addEventListener("click", function () { shareImage(popupShare); });
+  copyBtn.addEventListener("click", function () { copyText(copyBtn); });
+  popupCopy.addEventListener("click", function () { copyText(popupCopy); });
+  if (canShareFiles()) { shareBtn.hidden = false; popupShare.hidden = false; }
+
+  // ----- Popup -----
+  function showPopup(name, note) {
+    popupName.textContent = name;
+    popupNote.textContent = note || "";
+    popup.hidden = false;
+    popupCopy.focus();
+  }
+  function closePopup() {
+    if (popup.hidden) return;
+    popup.hidden = true;
+    if (!spinBtn.disabled) spinBtn.focus();
+  }
+  popupClose.addEventListener("click", closePopup);
+  popupAgain.addEventListener("click", function () { closePopup(); spin(); });
+  popup.addEventListener("click", function (ev) { if (ev.target === popup) closePopup(); });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closePopup(); });
+
+  // ----- History -----
+  var HKEY = "dinner-wheel-history-v1";
+  var spins = [];
+
+  function loadSpins() {
+    try {
+      var h = JSON.parse(localStorage.getItem(HKEY));
+      if (Array.isArray(h)) {
+        spins = h.filter(function (x) { return x && typeof x.name === "string" && typeof x.t === "number"; });
+      }
+    } catch (e) { /* storage unavailable */ }
+  }
+  function saveSpins() {
+    try { localStorage.setItem(HKEY, JSON.stringify(spins)); } catch (e) { /* ignore */ }
+  }
+  function addSpin(name, t) {
+    spins.push({ name: name, t: t || Date.now() });
+    if (spins.length > 500) spins.shift();
+    saveSpins();
+    renderHistory();
+  }
+
+  function renderHistory() {
+    histCount.textContent = spins.length + (spins.length === 1 ? " spin" : " spins");
+    tallyEl.innerHTML = "";
+    logEl.innerHTML = "";
+    var has = spins.length > 0;
+    histEmpty.hidden = has;
+    histBody.hidden = !has;
+    clearBtn.hidden = !has;
+    if (!has) return;
+
+    var counts = {};
+    spins.forEach(function (s) { counts[s.name] = (counts[s.name] || 0) + 1; });
+    var rows = Object.keys(counts).map(function (k) { return { name: k, n: counts[k] }; });
+    rows.sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); });
+    var max = rows[0].n;
+    rows.forEach(function (r) {
+      var li = document.createElement("li");
+      var nm = document.createElement("span"); nm.textContent = r.name;
+      var ct = document.createElement("strong"); ct.textContent = r.n;
+      var bar = document.createElement("div"); bar.className = "bar";
+      var fill = document.createElement("i"); fill.style.width = Math.round(r.n / max * 100) + "%";
+      bar.appendChild(fill);
+      li.appendChild(nm); li.appendChild(ct); li.appendChild(bar);
+      tallyEl.appendChild(li);
+    });
+
+    for (var i = spins.length - 1; i >= 0; i--) {
+      var s = spins[i];
+      var row = document.createElement("li");
+      var label = document.createElement("span"); label.textContent = s.name;
+      var when = document.createElement("time");
+      var d = new Date(s.t);
+      when.dateTime = d.toISOString();
+      when.textContent = d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      row.appendChild(label); row.appendChild(when);
+      logEl.appendChild(row);
+    }
+  }
+
+  clearBtn.addEventListener("click", function () {
+    if (!window.confirm("Clear the whole history?")) return;
+    spins = [];
+    saveSpins();
+    imagePromise = null;
+    renderHistory();
+  });
+
+  load();
+  loadSpins();
+  renderHistory();
+  kidsToggle.checked = state.family;
+  homeToggle.checked = state.home;
+  renderList();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(canvas);
+  else window.addEventListener("resize", fit);
+  fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+})();
+</script>
+</body>
+</html>
